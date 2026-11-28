@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/app_config.dart';
+import 'providers/auth_provider.dart';
 import 'providers/kos_provider.dart';
 import 'screens/about_screen.dart';
 import 'screens/kos_list_screen.dart';
@@ -32,11 +33,13 @@ Future<void> main() async {
 class MainApp extends StatelessWidget {
   final String? startupError;
   final KosProvider? kosProvider;
+  final AuthProvider? authProvider;
 
   const MainApp({
     super.key,
     this.startupError,
     this.kosProvider,
+    this.authProvider,
   });
 
   @override
@@ -60,6 +63,9 @@ class MainApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider<KosProvider>(
           create: (_) => kosProvider ?? KosProvider(),
+        ),
+        ChangeNotifierProvider<AuthProvider>(
+          create: (_) => authProvider ?? (AuthProvider()..syncSession()),
         ),
       ],
       child: app,
