@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/kos.dart';
+import '../providers/auth_provider.dart';
 import '../providers/kos_provider.dart';
 import 'about_screen.dart';
+import 'auth_screen.dart';
 import 'kos_detail_screen.dart';
+import 'owner_kos_list_screen.dart';
 
 /// Beranda publik yang menampilkan daftar, pencarian, dan filter kos.
 class KosListScreen extends StatefulWidget {
@@ -64,6 +67,20 @@ class _KosListScreenState extends State<KosListScreen> {
       appBar: AppBar(
         title: const Text('KosFinder'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.person_outline),
+            tooltip: 'Pemilik Kos',
+            onPressed: () {
+              final isLoggedIn = context.read<AuthProvider>().isLoggedIn;
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => isLoggedIn
+                      ? const OwnerKosListScreen()
+                      : const AuthScreen(),
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.info_outline),
             tooltip: 'Tentang Aplikasi',
