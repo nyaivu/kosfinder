@@ -8,7 +8,7 @@ Struktur kode di `lib/` dibagi dalam lapisan searah berikut:
 
 | Lapisan & Komponen | Tugas Utama | Story Terkait |
 | :--- | :--- | :--- |
-| **Config (`AppConfig`)** | Membaca `SUPABASE_URL` & `SUPABASE_ANON_KEY` dari `--dart-define`. | `US01`–`US07` |
+| **Config (`AppConfig`)** | Membaca `SUPABASE_URL` & `SUPABASE_ANON_KEY` dari file `.env` (`flutter_dotenv`). | `US01`–`US07` |
 | **Model (`Kos`)** | Representasi data kos & konversi JSON dari/ke Supabase. | `US01`–`US03`, `US05`–`US07` |
 | **Repository (`KosRepository`)** | Query daftar, cari/filter, detail, tambah, ubah, dan hapus tabel `kos`; memetakan galat jaringan/RLS. | `US01`, `US02`, `US03`, `US05`, `US06`, `US07` |
 | **Repository (`AuthRepository`)** | Register, login, logout, dan pembacaan sesi aktif via Supabase Auth. | `US04` (prasyarat `US05`–`US07`) |
@@ -55,14 +55,14 @@ Skema didefinisikan pada `supabase/migrations/001_init.sql` dengan satu tabel ut
 ## 4. Konfigurasi Lingkungan
 
 - `SUPABASE_URL` dan `SUPABASE_ANON_KEY` tidak boleh ditulis hardcode di source code.
-- Nilai dibaca saat build/run melalui `String.fromEnvironment('SUPABASE_URL')` dan `String.fromEnvironment('SUPABASE_ANON_KEY')` di `AppConfig` (gagal-cepat dengan pesan jelas bila kosong).
-- `service_role` key dilarang keras dimasukkan ke kode aplikasi maupun parameter `--dart-define`.
+- Nilai disimpan pada file `.env` di root proyek (diabaikan oleh `.gitignore`, gunakan `.env.example` sebagai template) dan dimuat saat startup menggunakan `flutter_dotenv` oleh `AppConfig` (gagal-cepat dengan pesan jelas bila file/variabel kosong).
+- `service_role` key dilarang keras dimasukkan ke kode aplikasi maupun file `.env`.
 
 ## 5. Cara Rilis (Build APK & GitHub Release)
 
-1. Pastikan `flutter analyze` bersih dan `flutter test` lulus.
-2. Bangun APK rilis dengan menyertakan konfigurasi `--dart-define`:
-   `flutter build apk --release --dart-define=SUPABASE_URL=<URL> --dart-define=SUPABASE_ANON_KEY=<ANON_KEY>`
+1. Pastikan file `.env` berisi `SUPABASE_URL` dan `SUPABASE_ANON_KEY` yang valid, `flutter analyze` bersih, dan `flutter test` lulus.
+2. Bangun APK rilis:
+   `flutter build apk --release`
 3. Hasil APK di `build/app/outputs/flutter-apk/app-release.apk` diuji di perangkat Android.
 4. Buat tag versi (mis. `v1.0.0`) lalu unggah `app-release.apk` sebagai aset pada **GitHub Releases**.
 
@@ -72,5 +72,6 @@ Skema didefinisikan pada `supabase/migrations/001_init.sql` dengan satu tabel ut
 | :--- | :--- | :--- |
 | `provider` | State management sederhana (`ChangeNotifier`) untuk memisahkan UI (`Screen`) dan logika akses data (`Repository`). | `US01`–`US07` |
 | `supabase_flutter` | Klien resmi Supabase untuk query/filter/mutasi tabel `kos` dan autentikasi + penyimpanan sesi Pemilik Kos. | `US01`–`US07` (`US04` untuk Auth) |
+| `flutter_dotenv` | Memuat konfigurasi `SUPABASE_URL` dan `SUPABASE_ANON_KEY` dari file `.env` tanpa menuliskannya di source code. | `US01`–`US07` |
 
-*Catatan: Konfigurasi memakai `--dart-define` bawaan Flutter sehingga tidak memerlukan package env tambahan. Penambahan package ke `pubspec.yaml` tetap menunggu persetujuan pengguna.*
+*Catatan: Penambahan package baru lainnya ke `pubspec.yaml` tetap memerlukan persetujuan pengguna.*
