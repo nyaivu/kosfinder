@@ -299,6 +299,9 @@ class _KosCard extends StatelessWidget {
     final facilitiesText = kos.facilities.isEmpty
         ? 'Tidak ada info fasilitas'
         : kos.facilities.join(', ');
+    final statusLabel = kos.isAvailable ? 'Tersedia' : 'Penuh';
+    final statusColor =
+        kos.isAvailable ? Colors.green.shade700 : Colors.red.shade700;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -315,11 +318,37 @@ class _KosCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                kos.name,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      kos.name,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: statusColor.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Text(
+                      statusLabel,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: statusColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 4),
               Text(

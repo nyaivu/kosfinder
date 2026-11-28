@@ -123,8 +123,12 @@ class _DetailBody extends StatelessWidget {
               Chip(
                 label: Text(
                   statusLabel,
-                  style: TextStyle(color: statusColor),
+                  style: TextStyle(
+                    color: statusColor,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
+                backgroundColor: statusColor.withValues(alpha: 0.12),
                 side: BorderSide(color: statusColor.withValues(alpha: 0.4)),
               ),
             ],

@@ -99,6 +99,16 @@ class _OwnerKosListScreenState extends State<OwnerKosListScreen> {
     }
   }
 
+  Future<void> _toggleAvailability(Kos kos) async {
+    final ok = await context.read<KosProvider>().toggleKosAvailability(kos);
+    if (!mounted) return;
+    final errMsg = context.read<KosProvider>().crudErrorMessage;
+    if (!ok && errMsg != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errMsg)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
@@ -183,8 +193,10 @@ class _OwnerKosListScreenState extends State<OwnerKosListScreen> {
               final kos = kosProvider.ownerKosList[index];
               return _OwnerKosCard(
                 kos: kos,
+                isUpdating: kosProvider.isCrudLoading,
                 onEdit: () => _openEditForm(kos),
                 onDelete: () => _confirmDelete(context, kos),
+                onToggleAvailability: () => _toggleAvailability(kos),
               );
             },
           );
@@ -196,17 +208,25 @@ class _OwnerKosListScreenState extends State<OwnerKosListScreen> {
 
 class _OwnerKosCard extends StatelessWidget {
   final Kos kos;
+  final bool isUpdating;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onToggleAvailability;
 
   const _OwnerKosCard({
     required this.kos,
+    required this.isUpdating,
     required this.onEdit,
     required this.onDelete,
+    required this.onToggleAvailability,
   });
 
   @override
   Widget build(BuildContext context) {
+    final statusLabel = kos.isAvailable ? 'Tersedia' : 'Penuh';
+    final statusColor =
+        kos.isAvailable ? Colors.green.shade700 : Colors.red.shade700;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
@@ -231,6 +251,24 @@ class _OwnerKosCard extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.primary,
                         ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Text(
+                        'Status: $statusLabel',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: statusColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                      const SizedBox(width: 8),
+                      Switch(
+                        value: kos.isAvailable,
+                        onChanged:
+                            isUpdating ? null : (_) => onToggleAvailability(),
+                      ),
+                    ],
                   ),
                 ],
               ),

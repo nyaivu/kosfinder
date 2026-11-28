@@ -179,6 +179,7 @@ class KosProvider extends ChangeNotifier {
       final updated = await _repo.updateKos(id, data);
       _ownerKosList =
           _ownerKosList.map((kos) => kos.id == id ? updated : kos).toList();
+      _kosList = _kosList.map((kos) => kos.id == id ? updated : kos).toList();
       if (_selectedKos?.id == id) {
         _selectedKos = updated;
       }
@@ -196,6 +197,11 @@ class KosProvider extends ChangeNotifier {
       _isCrudLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Mengubah cepat status ketersediaan kamar kos (Tersedia/Penuh).
+  Future<bool> toggleKosAvailability(Kos kos) {
+    return updateKos(kos.id, {'is_available': !kos.isAvailable});
   }
 
   /// Menghapus kos [id]. Mengembalikan `true` jika berhasil.
