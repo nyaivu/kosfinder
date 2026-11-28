@@ -22,6 +22,22 @@ class _FakeKosDataSource implements KosRemoteDataSource {
     if (errorToThrow != null) throw errorToThrow!;
     return detailResponse;
   }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchOwnerKosList(String ownerId) async =>
+      [];
+
+  @override
+  Future<Map<String, dynamic>> createKos(Map<String, dynamic> data) async =>
+      data;
+
+  @override
+  Future<Map<String, dynamic>> updateKos(
+          String id, Map<String, dynamic> data) async =>
+      data;
+
+  @override
+  Future<void> deleteKos(String id) async {}
 }
 
 void main() {

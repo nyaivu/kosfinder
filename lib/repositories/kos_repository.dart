@@ -15,10 +15,21 @@ class KosRepositoryException implements Exception {
   String toString() => message;
 }
 
+/// Exception khusus penolakan RLS (misalnya UPDATE/DELETE milik orang lain).
+class KosAccessDeniedException extends KosRepositoryException {
+  const KosAccessDeniedException()
+      : super('Akses ditolak. Anda hanya dapat mengelola kos milik Anda.');
+}
+
 /// Kontrak sumber data jarak jauh untuk tabel `kos` agar mudah diuji.
 abstract interface class KosRemoteDataSource {
   Future<List<Map<String, dynamic>>> fetchKosList();
   Future<Map<String, dynamic>?> fetchKosDetail(String id);
+  Future<List<Map<String, dynamic>>> fetchOwnerKosList(String ownerId);
+  Future<Map<String, dynamic>> createKos(Map<String, dynamic> data);
+  Future<Map<String, dynamic>> updateKos(
+      String id, Map<String, dynamic> data);
+  Future<void> deleteKos(String id);
 }
 
 /// Kontrak tambahan untuk sumber data yang mendukung query pencarian & filter.
@@ -30,7 +41,6 @@ abstract interface class SearchableKosRemoteDataSource
     List<String> facilities = const [],
   });
 }
-
 /// Implementasi sumber data `kos` menggunakan Supabase client.
 class SupabaseKosDataSource implements SearchableKosRemoteDataSource {
   final SupabaseClient _client;
@@ -39,6 +49,43 @@ class SupabaseKosDataSource implements SearchableKosRemoteDataSource {
 
   @override
   Future<List<Map<String, dynamic>>> fetchKosList() => searchKos();
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchOwnerKosList(String ownerId) async {
+    final rows = await _client
+        .from('kos')
+        .select()
+        .eq('owner_id', ownerId)
+        .order('created_at', ascending: false);
+    return rows
+        .map<Map<String, dynamic>>((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
+  @override
+  Future<Map<String, dynamic>> createKos(Map<String, dynamic> data) async {
+    final rows = await _client.from('kos').insert(data).select();
+    return Map<String, dynamic>.from(rows.first);
+  }
+
+  @override
+  Future<Map<String, dynamic>> updateKos(
+      String id, Map<String, dynamic> data) async {
+    final rows = await _client
+        .from('kos')
+        .update(data)
+        .eq('id', id)
+        .select();
+    if (rows.isEmpty) {
+      throw const KosAccessDeniedException();
+    }
+    return Map<String, dynamic>.from(rows.first);
+  }
+
+  @override
+  Future<void> deleteKos(String id) async {
+    await _client.from('kos').delete().eq('id', id);
+  }
 
   @override
   Future<List<Map<String, dynamic>>> searchKos({
@@ -171,6 +218,46 @@ class KosRepository {
     }
   }
 
+  /// Mengambil daftar kos milik [ownerId].
+  Future<List<Kos>> fetchOwnerKosList(String ownerId) async {
+    try {
+      final rows = await _dataSource.fetchOwnerKosList(ownerId);
+      return rows.map(Kos.fromJson).toList();
+    } catch (error) {
+      throw _mapError(error);
+    }
+  }
+
+  /// Menyimpan kos baru; [ownerId] disisipkan otomatis ke [data].
+  Future<Kos> createKos(Map<String, dynamic> data) async {
+    try {
+      final row = await _dataSource.createKos(data);
+      return Kos.fromJson(row);
+    } catch (error) {
+      throw _mapError(error);
+    }
+  }
+
+  /// Memperbarui data kos [id] dengan nilai pada [data].
+  /// Melempar [KosAccessDeniedException] jika bukan pemiliknya.
+  Future<Kos> updateKos(String id, Map<String, dynamic> data) async {
+    try {
+      final row = await _dataSource.updateKos(id, data);
+      return Kos.fromJson(row);
+    } catch (error) {
+      throw _mapError(error);
+    }
+  }
+
+  /// Menghapus kos [id] milik pengguna yang sedang login.
+  Future<void> deleteKos(String id) async {
+    try {
+      await _dataSource.deleteKos(id);
+    } catch (error) {
+      throw _mapError(error);
+    }
+  }
+
   KosRepositoryException _mapError(Object error) {
     if (error is KosRepositoryException) {
       return error;
@@ -184,9 +271,7 @@ class KosRepository {
 
     if (error is PostgrestException) {
       if (error.code == '42501') {
-        return const KosRepositoryException(
-          'Akses ditolak oleh kebijakan server.',
-        );
+        return const KosAccessDeniedException();
       }
       return const KosRepositoryException(
         'Gagal memuat data kos dari server. Silakan coba lagi.',

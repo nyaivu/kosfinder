@@ -30,6 +30,12 @@ class KosProvider extends ChangeNotifier {
   bool _isDetailLoading = false;
   String? _detailErrorMessage;
 
+  List<Kos> _ownerKosList = const [];
+  bool _isOwnerLoading = false;
+  String? _ownerErrorMessage;
+  bool _isCrudLoading = false;
+  String? _crudErrorMessage;
+
   List<Kos> get kosList => List.unmodifiable(_kosList);
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -45,6 +51,12 @@ class KosProvider extends ChangeNotifier {
   Kos? get selectedKos => _selectedKos;
   bool get isDetailLoading => _isDetailLoading;
   String? get detailErrorMessage => _detailErrorMessage;
+
+  List<Kos> get ownerKosList => List.unmodifiable(_ownerKosList);
+  bool get isOwnerLoading => _isOwnerLoading;
+  String? get ownerErrorMessage => _ownerErrorMessage;
+  String? get crudErrorMessage => _crudErrorMessage;
+  bool get isCrudLoading => _isCrudLoading;
 
   /// Memuat daftar kos publik sesuai kata kunci dan filter yang aktif.
   Future<void> loadKosList() async {
@@ -113,5 +125,107 @@ class KosProvider extends ChangeNotifier {
       _isDetailLoading = false;
       notifyListeners();
     }
+  }
+
+  // ── Operasi CRUD Pemilik Kos ──────────────────────────────────────────────
+
+  /// Memuat daftar kos milik [ownerId].
+  Future<void> loadOwnerKosList(String ownerId) async {
+    _isOwnerLoading = true;
+    _ownerErrorMessage = null;
+    notifyListeners();
+
+    try {
+      _ownerKosList = await _repo.fetchOwnerKosList(ownerId);
+    } on KosRepositoryException catch (error) {
+      _ownerErrorMessage = error.message;
+    } catch (_) {
+      _ownerErrorMessage = 'Gagal memuat daftar kos Anda.';
+    } finally {
+      _isOwnerLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Menambahkan kos baru. Mengembalikan `true` jika berhasil.
+  Future<bool> createKos(Map<String, dynamic> data) async {
+    _isCrudLoading = true;
+    _crudErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final kos = await _repo.createKos(data);
+      _ownerKosList = [kos, ..._ownerKosList];
+      return true;
+    } on KosRepositoryException catch (error) {
+      _crudErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _crudErrorMessage = 'Gagal menyimpan kos. Silakan coba lagi.';
+      return false;
+    } finally {
+      _isCrudLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Memperbarui data kos [id]. Mengembalikan `true` jika berhasil.
+  Future<bool> updateKos(String id, Map<String, dynamic> data) async {
+    _isCrudLoading = true;
+    _crudErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final updated = await _repo.updateKos(id, data);
+      _ownerKosList =
+          _ownerKosList.map((kos) => kos.id == id ? updated : kos).toList();
+      if (_selectedKos?.id == id) {
+        _selectedKos = updated;
+      }
+      return true;
+    } on KosAccessDeniedException catch (error) {
+      _crudErrorMessage = error.message;
+      return false;
+    } on KosRepositoryException catch (error) {
+      _crudErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _crudErrorMessage = 'Gagal memperbarui kos. Silakan coba lagi.';
+      return false;
+    } finally {
+      _isCrudLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Menghapus kos [id]. Mengembalikan `true` jika berhasil.
+  Future<bool> deleteKos(String id) async {
+    _isCrudLoading = true;
+    _crudErrorMessage = null;
+    notifyListeners();
+
+    try {
+      await _repo.deleteKos(id);
+      _ownerKosList = _ownerKosList.where((kos) => kos.id != id).toList();
+      return true;
+    } on KosAccessDeniedException catch (error) {
+      _crudErrorMessage = error.message;
+      return false;
+    } on KosRepositoryException catch (error) {
+      _crudErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _crudErrorMessage = 'Gagal menghapus kos. Silakan coba lagi.';
+      return false;
+    } finally {
+      _isCrudLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Menghapus pesan error CRUD.
+  void clearCrudError() {
+    _crudErrorMessage = null;
+    notifyListeners();
   }
 }
