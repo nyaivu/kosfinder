@@ -21,18 +21,52 @@ abstract interface class KosRemoteDataSource {
   Future<Map<String, dynamic>?> fetchKosDetail(String id);
 }
 
+/// Kontrak tambahan untuk sumber data yang mendukung query pencarian & filter.
+abstract interface class SearchableKosRemoteDataSource
+    implements KosRemoteDataSource {
+  Future<List<Map<String, dynamic>>> searchKos({
+    String? query,
+    int? maxPrice,
+    List<String> facilities = const [],
+  });
+}
+
 /// Implementasi sumber data `kos` menggunakan Supabase client.
-class SupabaseKosDataSource implements KosRemoteDataSource {
+class SupabaseKosDataSource implements SearchableKosRemoteDataSource {
   final SupabaseClient _client;
 
   const SupabaseKosDataSource(this._client);
 
   @override
-  Future<List<Map<String, dynamic>>> fetchKosList() async {
-    final rows = await _client
-        .from('kos')
-        .select()
-        .order('created_at', ascending: false);
+  Future<List<Map<String, dynamic>>> fetchKosList() => searchKos();
+
+  @override
+  Future<List<Map<String, dynamic>>> searchKos({
+    String? query,
+    int? maxPrice,
+    List<String> facilities = const [],
+  }) async {
+    var queryBuilder = _client.from('kos').select();
+
+    final trimmedQuery = query?.trim() ?? '';
+    if (trimmedQuery.isNotEmpty) {
+      final safeTerm = trimmedQuery.replaceAll(RegExp(r'[(),]'), ' ').trim();
+      if (safeTerm.isNotEmpty) {
+        queryBuilder = queryBuilder.or(
+          'name.ilike.%$safeTerm%,area.ilike.%$safeTerm%',
+        );
+      }
+    }
+
+    if (maxPrice != null) {
+      queryBuilder = queryBuilder.lte('monthly_price', maxPrice);
+    }
+
+    if (facilities.isNotEmpty) {
+      queryBuilder = queryBuilder.contains('facilities', facilities);
+    }
+
+    final rows = await queryBuilder.order('created_at', ascending: false);
 
     return rows
         .map<Map<String, dynamic>>(
@@ -60,14 +94,68 @@ class KosRepository {
   }) : _dataSource = dataSource ??
             SupabaseKosDataSource(client ?? Supabase.instance.client);
 
-  /// Mengambil daftar semua kos yang tersedia di server.
-  Future<List<Kos>> fetchKosList() async {
+  /// Mengambil daftar kos dari server dengan pencarian dan filter opsional.
+  Future<List<Kos>> fetchKosList({
+    String? query,
+    int? maxPrice,
+    List<String> facilities = const [],
+  }) async {
     try {
-      final rows = await _dataSource.fetchKosList();
-      return rows.map(Kos.fromJson).toList();
+      final trimmedQuery = query?.trim();
+      final normalizedQuery =
+          (trimmedQuery == null || trimmedQuery.isEmpty) ? null : trimmedQuery;
+      final normalizedFacilities = facilities
+          .map((item) => item.trim())
+          .where((item) => item.isNotEmpty)
+          .toList();
+
+      final dataSource = _dataSource;
+      final rows = dataSource is SearchableKosRemoteDataSource
+          ? await dataSource.searchKos(
+              query: normalizedQuery,
+              maxPrice: maxPrice,
+              facilities: normalizedFacilities,
+            )
+          : await dataSource.fetchKosList();
+
+      final list = rows.map(Kos.fromJson).toList();
+      if (dataSource is SearchableKosRemoteDataSource) {
+        return list;
+      }
+
+      return _filterInMemory(
+        list,
+        query: normalizedQuery,
+        maxPrice: maxPrice,
+        facilities: normalizedFacilities,
+      );
     } catch (error) {
       throw _mapError(error);
     }
+  }
+
+  List<Kos> _filterInMemory(
+    List<Kos> items, {
+    String? query,
+    int? maxPrice,
+    List<String> facilities = const [],
+  }) {
+    final lowerQuery = query?.toLowerCase();
+    return items.where((kos) {
+      if (lowerQuery != null &&
+          !kos.name.toLowerCase().contains(lowerQuery) &&
+          !kos.area.toLowerCase().contains(lowerQuery)) {
+        return false;
+      }
+      if (maxPrice != null && kos.monthlyPrice > maxPrice) {
+        return false;
+      }
+      if (facilities.isNotEmpty &&
+          !facilities.every((f) => kos.facilities.contains(f))) {
+        return false;
+      }
+      return true;
+    }).toList();
   }
 
   /// Mengambil rincian satu kos berdasarkan [id].
