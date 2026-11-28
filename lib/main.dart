@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/app_config.dart';
+import 'providers/kos_provider.dart';
 import 'screens/about_screen.dart';
+import 'screens/kos_list_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,40 +31,46 @@ Future<void> main() async {
 /// Root aplikasi KosFinder.
 class MainApp extends StatelessWidget {
   final String? startupError;
+  final KosProvider? kosProvider;
 
-  const MainApp({super.key, this.startupError});
+  const MainApp({
+    super.key,
+    this.startupError,
+    this.kosProvider,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    final app = MaterialApp(
       title: 'KosFinder',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
         useMaterial3: true,
       ),
-      home: _KosFinderShell(
-        body: startupError != null
-            ? Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                  child: Text(
-                    startupError!,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              )
-            : const Center(
-                child: Text('KosFinder siap digunakan.'),
-              ),
-      ),
+      home: startupError != null
+          ? _StartupErrorScreen(message: startupError!)
+          : const KosListScreen(),
+    );
+
+    if (startupError != null) {
+      return app;
+    }
+
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<KosProvider>(
+          create: (_) => kosProvider ?? KosProvider(),
+        ),
+      ],
+      child: app,
     );
   }
 }
 
-class _KosFinderShell extends StatelessWidget {
-  final Widget body;
+class _StartupErrorScreen extends StatelessWidget {
+  final String message;
 
-  const _KosFinderShell({required this.body});
+  const _StartupErrorScreen({required this.message});
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +91,15 @@ class _KosFinderShell extends StatelessWidget {
           ),
         ],
       ),
-      body: body,
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: Text(
+            message,
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ),
     );
   }
 }
