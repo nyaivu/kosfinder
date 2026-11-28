@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/kos.dart';
@@ -6,7 +7,7 @@ import '../providers/kos_provider.dart';
 import 'about_screen.dart';
 import 'kos_detail_screen.dart';
 
-/// Beranda publik yang menampilkan daftar kos tersedia tanpa perlu login.
+/// Beranda publik yang menampilkan daftar, pencarian, dan filter kos.
 class KosListScreen extends StatefulWidget {
   const KosListScreen({super.key});
 
@@ -15,6 +16,11 @@ class KosListScreen extends StatefulWidget {
 }
 
 class _KosListScreenState extends State<KosListScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _maxPriceController = TextEditingController();
+  Set<String> _draftFacilities = {};
+  bool _showFilters = false;
+
   @override
   void initState() {
     super.initState();
@@ -23,6 +29,33 @@ class _KosListScreenState extends State<KosListScreen> {
         context.read<KosProvider>().loadKosList();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _maxPriceController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _applySearchAndFilters() async {
+    final rawPrice = _maxPriceController.text.trim();
+    final parsedPrice = rawPrice.isEmpty ? null : int.tryParse(rawPrice);
+    await context.read<KosProvider>().applyFilters(
+          query: _searchController.text,
+          maxPrice: parsedPrice,
+          clearMaxPrice: parsedPrice == null,
+          facilities: _draftFacilities,
+        );
+  }
+
+  Future<void> _resetSearchAndFilters() async {
+    _searchController.clear();
+    _maxPriceController.clear();
+    setState(() {
+      _draftFacilities = {};
+    });
+    await context.read<KosProvider>().resetFilters();
   }
 
   @override
@@ -46,40 +79,194 @@ class _KosListScreenState extends State<KosListScreen> {
       ),
       body: Consumer<KosProvider>(
         builder: (context, provider, _) {
-          if (provider.isLoading && provider.kosList.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (provider.errorMessage != null && provider.kosList.isEmpty) {
-            return _StatusView(
-              icon: Icons.wifi_off,
-              message: provider.errorMessage!,
-              actionLabel: 'Coba Lagi',
-              onAction: provider.loadKosList,
-            );
-          }
-
-          if (provider.kosList.isEmpty) {
-            return _StatusView(
-              icon: Icons.home_work_outlined,
-              message: 'Belum ada kos tersedia',
-              actionLabel: 'Muat Ulang',
-              onAction: provider.loadKosList,
-            );
-          }
-
-          return RefreshIndicator(
-            onRefresh: provider.loadKosList,
-            child: ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: provider.kosList.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                return _KosCard(kos: provider.kosList[index]);
-              },
-            ),
+          return Column(
+            children: [
+              _SearchFilterHeader(
+                searchController: _searchController,
+                maxPriceController: _maxPriceController,
+                showFilters: _showFilters,
+                selectedFacilities: _draftFacilities,
+                hasActiveFilters: provider.hasActiveFilters,
+                onToggleFilters: () {
+                  setState(() {
+                    _showFilters = !_showFilters;
+                  });
+                },
+                onToggleFacility: (facility) {
+                  setState(() {
+                    final next = Set<String>.from(_draftFacilities);
+                    if (next.contains(facility)) {
+                      next.remove(facility);
+                    } else {
+                      next.add(facility);
+                    }
+                    _draftFacilities = next;
+                  });
+                },
+                onApply: _applySearchAndFilters,
+                onReset: _resetSearchAndFilters,
+              ),
+              Expanded(
+                child: _buildListBody(provider),
+              ),
+            ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildListBody(KosProvider provider) {
+    if (provider.isLoading && provider.kosList.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (provider.errorMessage != null && provider.kosList.isEmpty) {
+      return _StatusView(
+        icon: Icons.wifi_off,
+        message: provider.errorMessage!,
+        actionLabel: 'Coba Lagi',
+        onAction: provider.loadKosList,
+      );
+    }
+
+    if (provider.kosList.isEmpty && provider.hasActiveFilters) {
+      return _StatusView(
+        icon: Icons.search_off,
+        message: 'Tidak ada kos yang sesuai kriteria',
+        actionLabel: 'Reset Filter',
+        onAction: _resetSearchAndFilters,
+      );
+    }
+
+    if (provider.kosList.isEmpty) {
+      return _StatusView(
+        icon: Icons.home_work_outlined,
+        message: 'Belum ada kos tersedia',
+        actionLabel: 'Muat Ulang',
+        onAction: provider.loadKosList,
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: provider.loadKosList,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        itemCount: provider.kosList.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          return _KosCard(kos: provider.kosList[index]);
+        },
+      ),
+    );
+  }
+}
+
+class _SearchFilterHeader extends StatelessWidget {
+  final TextEditingController searchController;
+  final TextEditingController maxPriceController;
+  final bool showFilters;
+  final Set<String> selectedFacilities;
+  final bool hasActiveFilters;
+  final VoidCallback onToggleFilters;
+  final ValueChanged<String> onToggleFacility;
+  final Future<void> Function() onApply;
+  final Future<void> Function() onReset;
+
+  const _SearchFilterHeader({
+    required this.searchController,
+    required this.maxPriceController,
+    required this.showFilters,
+    required this.selectedFacilities,
+    required this.hasActiveFilters,
+    required this.onToggleFilters,
+    required this.onToggleFacility,
+    required this.onApply,
+    required this.onReset,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: searchController,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => onApply(),
+                  decoration: InputDecoration(
+                    hintText: 'Cari nama atau area kos...',
+                    prefixIcon: const Icon(Icons.search),
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.arrow_forward),
+                      tooltip: 'Cari',
+                      onPressed: onApply,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: onToggleFilters,
+                icon: Icon(
+                  showFilters ? Icons.expand_less : Icons.tune,
+                ),
+                label: const Text('Filter'),
+              ),
+            ],
+          ),
+          if (showFilters) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: maxPriceController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Harga maksimal per bulan (Rp)',
+                hintText: 'Contoh: 1500000',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: KosProvider.defaultFacilities.map((facility) {
+                return FilterChip(
+                  label: Text(facility),
+                  selected: selectedFacilities.contains(facility),
+                  onSelected: (_) => onToggleFacility(facility),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (hasActiveFilters ||
+                    maxPriceController.text.isNotEmpty ||
+                    selectedFacilities.isNotEmpty)
+                  TextButton(
+                    onPressed: onReset,
+                    child: const Text('Reset'),
+                  ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: onApply,
+                  child: const Text('Terapkan'),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
