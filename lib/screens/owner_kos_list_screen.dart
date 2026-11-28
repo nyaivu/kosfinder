@@ -66,7 +66,7 @@ class _OwnerKosListScreenState extends State<OwnerKosListScreen> {
     }
   }
 
-  Future<void> _confirmDelete(BuildContext context, Kos kos) async {
+  Future<void> _confirmDelete(Kos kos) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) {
@@ -195,7 +195,7 @@ class _OwnerKosListScreenState extends State<OwnerKosListScreen> {
                 kos: kos,
                 isUpdating: kosProvider.isCrudLoading,
                 onEdit: () => _openEditForm(kos),
-                onDelete: () => _confirmDelete(context, kos),
+                onDelete: () => _confirmDelete(kos),
                 onToggleAvailability: () => _toggleAvailability(kos),
               );
             },
